@@ -19,6 +19,7 @@ from quad import *
 from mesh import *
 from framebuffer import *
 from texdepth import *
+from state import *
 
 
 def main():
@@ -64,23 +65,16 @@ def initialize (win):
 
     white = Material(1.0,1.0,1.0)
     white_alpha = Material(1.0,1.0,1.0,0.5)
-
-    tex_xadrez = Texture("decal","images/chao.jpg")
+    shadow_mat = Material(0.0, 0.0, 0.0, 0.5)
 
     shader = Shader(light,"world")
     shader.AttachVertexShader("shaders/ilum_vert/vertex.glsl")
     shader.AttachFragmentShader("shaders/ilum_vert/fragment.glsl")
     shader.Link()
 
-    shd_tex = Shader(light,"world")
-    shd_tex.AttachVertexShader("shaders/ilum_vert/vertex_texture.glsl")
-    shd_tex.AttachFragmentShader("shaders/ilum_vert/fragment_texture.glsl")
-    shd_tex.Link()
-
     room_node,node_fundo,node_teto,node_esq,node_dir,node_chao = create_room(shader,10.0)
     
-    node_chao.SetShader(shd_tex)
-    node_chao.AddAppearance(tex_xadrez)
+    node_chao.SetShader(shader)
     node_chao.AddAppearance(white)
 
 
@@ -98,6 +92,12 @@ def initialize (win):
     
     node_sphere = Node(None, trf_sphere, [white_alpha], [sphere])
 
+    node_cube_shadow = Node(None, trf_cube, [shadow_mat], [cube])
+    node_sphere_shadow = Node(None, trf_sphere, [shadow_mat], [sphere])
+
+    global shadow_casters
+    shadow_casters = Node(None, None, [], nodes=[node_cube_shadow, node_sphere_shadow])
+
     trf_light = Transform()
     trf_light.Translate(0,9.8,0)
     trf_light.Scale(2.5,0.2,2.5)
@@ -112,7 +112,7 @@ def initialize (win):
         node_cube
     ])
 
-    global scene, reflector
+    global scene, reflector, receiver
     scene = Scene(root)
 
     trf_room = room_node.trf
@@ -124,10 +124,14 @@ def initialize (win):
             nodes = [reflector_room_node]
         )
     )
+    receiver_room_node = Node(shader, trf=trf_room, nodes=[node_chao])
+    receiver = Scene(Node(shader, trf=trf_root, nodes=[receiver_room_node]))
+    
+
 
 
 def display (win):
-    global scene, reflector
+    global scene, reflector, receiver, shadow_casters
     global camera
     glClear(GL_COLOR_BUFFER_BIT | GL_STENCIL_BUFFER_BIT |GL_DEPTH_BUFFER_BIT)
 
@@ -158,7 +162,6 @@ def display (win):
 
     root.SetTransform(temp_trf)
     scene.Render(camera)
-
     root.SetTransform(trf)
 
     glFrontFace(GL_CCW)
@@ -168,7 +171,45 @@ def display (win):
     glEnable(GL_BLEND)
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA)
     reflector.Render(camera)
-    glDisable(GL_BLEND)
+
+    glClear(GL_STENCIL_BUFFER_BIT)
+    glStencilFunc(GL_ALWAYS, 1, 0xFFFF)
+    glStencilOp(GL_REPLACE, GL_REPLACE, GL_REPLACE)
+    glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE)
+    glDepthMask(GL_FALSE)
+    
+    receiver.Render(camera) 
+    
+    glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE)
+    glDepthMask(GL_TRUE)
+    glStencilFunc(GL_EQUAL, 1, 0xFFFF)
+    glStencilOp(GL_KEEP, GL_KEEP, GL_KEEP)
+
+    light_pos = glm.vec4(0.0, 9.7, 0.0, 1.0)
+    floor_plane = glm.vec4(0.0, 1.0, 0.0, 4.0) 
+
+    M_shadow = shadowMatrix(floor_plane, light_pos)
+    trf_shadow = Transform()
+    trf_shadow.LoadIdentity()
+    trf_shadow.MultMatrix(M_shadow)
+
+    glEnable(GL_BLEND)
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA)
+    offset = PolygonOffset(-1.0, -1.0) 
+    state = State(camera)
+    if root.GetShader():
+        root.GetShader().Load(state)
+    trf_shadow.Load(state)
+    offset.Load(state)
+    shadow_casters.Render(state)
+    offset.Unload(state)
+    trf_shadow.Unload(state)
+    if root.GetShader():
+        root.GetShader().Unload(state)
+
+    glDisable(GL_STENCIL_TEST)
+    glDisable(GL_BLEND)    
+
 
 def keyboard (win, key, scancode, action, mods):
     if key == glfw.KEY_Q and action == glfw.PRESS:
