@@ -16,9 +16,6 @@ from sphere import *
 from texture import * 
 from polyoffset import * 
 from quad import *
-from mesh import *
-from framebuffer import *
-from texdepth import *
 from state import *
 
 
