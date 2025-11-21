@@ -43,7 +43,7 @@ def main():
         glfw.swap_buffers(win)
         glfw.poll_events()
 
-viewer_pos = glm.vec3(0,0,20)
+viewer_pos = glm.vec3(0,0,16)
 
 def initialize (win): 
     glClearColor(0,0,0,0)
